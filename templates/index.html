@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tijuana Route Planner</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Leaflet CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+
+    <!-- Leaflet Routing Machine CSS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"
+    />
+
+    <!-- Google Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      body {
+        font-family: "Inter", sans-serif;
+      }
+
+      /* Ajustes específicos para Leaflet dentro de un layout Flex */
+      #map {
+        z-index: 10;
+        height: 100%;
+        width: 100%;
+      }
+
+      /* Personalización de los popups de Leaflet para que coincidan con Tailwind */
+      .leaflet-popup-content-wrapper {
+        border-radius: 0.5rem;
+        padding: 0;
+      }
+      .leaflet-popup-content {
+        margin: 0.8rem;
+        font-size: 0.9rem;
+      }
+
+      /* Estilo personalizado para el panel de instrucciones de ruta (sobrescribiendo el plugin) */
+      .leaflet-routing-container {
+        background-color: white;
+        padding: 1rem;
+        border-radius: 0.5rem;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        max-height: 300px;
+        overflow-y: auto;
+        font-size: 0.85rem;
+        width: 300px !important;
+      }
+
+      /* Scrollbar personalizada */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f1f1;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+    </style>
+  </head>
+  <body class="bg-gray-100 h-screen flex flex-col md:flex-row overflow-hidden">
+    <!-- Sidebar / Panel de Control -->
+    <aside
+      class="w-full md:w-1/3 lg:w-1/4 bg-white shadow-xl z-20 flex flex-col h-1/3 md:h-full transition-all duration-300 relative"
+    >
+      <div class="p-6 bg-blue-900 text-white">
+        <h1 class="text-2xl font-bold flex items-center gap-2">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            class="h-8 w-8 text-yellow-400"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 7m0 13V7"
+            />
+          </svg>
+          TijRutas
+        </h1>
+        <p class="text-blue-200 text-sm mt-1">Planeador Urbano v1.0</p>
+      </div>
+
+      <div class="p-6 flex-1 overflow-y-auto">
+        <div class="mb-6">
+          <h2
+            class="text-sm uppercase tracking-wide text-gray-500 font-semibold mb-3"
+          >
+            Acciones
+          </h2>
+
+          <div class="space-y-3">
+            <button
+              id="btn-current-location"
+              class="w-full flex items-center justify-center gap-2 bg-blue-50 text-blue-700 hover:bg-blue-100 p-3 rounded-lg border border-blue-200 transition-colors font-medium text-sm"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"
+                />
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"
+                />
+              </svg>
+              Ir a mi ubicación
+            </button>
+
+            <button
+              id="btn-reset-route"
+              class="w-full flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100 p-3 rounded-lg border border-red-200 transition-colors font-medium text-sm"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                />
+              </svg>
+              Limpiar Mapa
+            </button>
+
+            <button
+              id="btn-export"
+              class="w-full flex items-center justify-center gap-2 bg-green-50 text-green-700 hover:bg-green-100 p-3 rounded-lg border border-green-200 transition-colors font-medium text-sm"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                class="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                />
+              </svg>
+              Exportar JSON
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h2
+            class="text-sm uppercase tracking-wide text-gray-500 font-semibold mb-2"
+          >
+            Estadísticas
+          </h2>
+          <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-gray-600 text-sm">Distancia total:</span>
+              <span id="stat-distance" class="font-bold text-gray-900"
+                >- km</span
+              >
+            </div>
+            <div class="flex justify-between items-center">
+              <span class="text-gray-600 text-sm">Tiempo estimado:</span>
+              <span id="stat-time" class="font-bold text-gray-900">- min</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 text-xs text-gray-400">
+          <p>Click en el mapa para establecer puntos de inicio y fin.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="flex-1 relative h-2/3 md:h-full">
+      <div id="map"></div>
+
+      <!-- Custom Notification Toast -->
+      <div
+        id="toast"
+        class="absolute bottom-5 right-5 bg-gray-800 text-white px-4 py-2 rounded shadow-lg transform translate-y-20 transition-transform duration-300 z-[1000] opacity-0"
+      >
+        <span id="toast-message">Notificación</span>
+      </div>
+    </main>
+
+    <!-- Leaflet JS -->
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <!-- Leaflet Routing Machine JS -->
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+      /**
+       * APLICACIÓN DE RUTAS TIJUANA - MODULO PRINCIPAL
+       * Desarrollado con patrón de Módulo Revelador para encapsular lógica.
+       */
+      const App = (function () {
+        // Configuración
+        const TIJUANA_COORDS = [32.5149, -117.0382];
+        const DEFAULT_ZOOM = 13;
+
+        // Estado
+        let map = null;
+        let routingControl = null;
+        let currentWaypoints = [];
+
+        // Referencias al DOM
+        const dom = {
+          distance: document.getElementById("stat-distance"),
+          time: document.getElementById("stat-time"),
+          toast: document.getElementById("toast"),
+          toastMsg: document.getElementById("toast-message"),
+          btnReset: document.getElementById("btn-reset-route"),
+          btnLocation: document.getElementById("btn-current-location"),
+          btnExport: document.getElementById("btn-export"),
+        };
+
+        // --- Funciones Privadas ---
+
+        // Inicializar Mapa
+        const initMap = () => {
+          map = L.map("map").setView(TIJUANA_COORDS, DEFAULT_ZOOM);
+
+          // Capa Base: OpenStreetMap
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+            maxZoom: 19,
+          }).addTo(map);
+
+          // Inicializar Control de Rutas (Vacío al inicio)
+          initRoutingControl();
+
+          // Eventos del Mapa
+          map.on("click", handleMapClick);
+        };
+
+        // Inicializar el Plugin de Rutas
+        const initRoutingControl = () => {
+          routingControl = L.Routing.control({
+            waypoints: [],
+            routeWhileDragging: true,
+            language: "es", // Español
+            showAlternatives: true,
+            // Personalización de la línea de ruta
+            lineOptions: {
+              styles: [{ color: "#3b82f6", opacity: 0.8, weight: 6 }],
+            },
+            // Usamos el servicio OSRM por defecto (Demo Server)
+            // NOTA PARA PROD: Deberías montar tu propio servidor OSRM o usar Mapbox/GraphHopper
+            serviceUrl: "https://router.project-osrm.org/route/v1",
+
+            // Personalización de iconos de los marcadores
+            createMarker: function (i, wp, nWps) {
+              const isStart = i === 0;
+              const isEnd = i === nWps - 1;
+
+              let color = isStart ? "green" : isEnd ? "red" : "blue";
+
+              // Aquí podríamos usar iconos SVG personalizados
+              return L.marker(wp.latLng, {
+                draggable: true,
+                title: isStart ? "Inicio" : isEnd ? "Destino" : "Parada " + i,
+              }).bindPopup(
+                isStart ? "<b>Punto de Inicio</b>" : "<b>Punto de Destino</b>"
+              );
+            },
+          }).addTo(map);
+
+          // Escuchar eventos de cálculo de ruta para actualizar estadísticas
+          routingControl.on("routesfound", function (e) {
+            const routes = e.routes;
+            const summary = routes[0].summary;
+
+            // Actualizar UI
+            updateStats(summary.totalDistance, summary.totalTime);
+            showToast("Ruta calculada con éxito");
+          });
+
+          routingControl.on("routingerror", function (e) {
+            showToast(
+              "Error calculando ruta. Intenta puntos más cercanos a calles.",
+              true
+            );
+          });
+        };
+
+        // Manejador de clics en el mapa
+        const handleMapClick = (e) => {
+          // Lógica: Si hay menos de 2 puntos, agregamos. Si hay 2, reiniciamos o agregamos intermedio (en este MVP simple, agregamos al final)
+          const newWaypoint = e.latlng;
+
+          // Obtenemos los waypoints actuales del control
+          let current = routingControl.getWaypoints();
+
+          // Filtramos los nulos (el plugin a veces tiene nulls iniciales)
+          current = current.filter((wp) => wp.latLng);
+
+          // Agregar nuevo punto
+          current.push(L.latLng(newWaypoint.lat, newWaypoint.lng));
+
+          // Actualizar control
+          routingControl.setWaypoints(current);
+        };
+
+        // Utilidad: Formatear distancia y tiempo
+        const updateStats = (meters, seconds) => {
+          const km = (meters / 1000).toFixed(2);
+          const minutes = Math.round(seconds / 60);
+
+          dom.distance.innerText = `${km} km`;
+          dom.time.innerText = `${minutes} min`;
+        };
+
+        // Utilidad: Mostrar Toast
+        const showToast = (msg, isError = false) => {
+          dom.toastMsg.innerText = msg;
+          dom.toast.classList.remove("translate-y-20", "opacity-0");
+          dom.toast.classList.add(isError ? "bg-red-600" : "bg-gray-800");
+
+          setTimeout(() => {
+            dom.toast.classList.add("translate-y-20", "opacity-0");
+            // Reset color después de ocultar
+            setTimeout(() => dom.toast.classList.remove("bg-red-600"), 300);
+          }, 3000);
+        };
+
+        // Acciones de Botones
+        const setupListeners = () => {
+          // 1. Limpiar Mapa
+          dom.btnReset.addEventListener("click", () => {
+            routingControl.setWaypoints([]);
+            updateStats(0, 0);
+            showToast("Mapa limpiado");
+          });
+
+          // 2. Geolocalización
+          dom.btnLocation.addEventListener("click", () => {
+            if (!navigator.geolocation) {
+              showToast("Geolocalización no soportada", true);
+              return;
+            }
+
+            dom.btnLocation.innerHTML = `<svg class="animate-spin h-5 w-5 text-blue-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Localizando...`;
+
+            navigator.geolocation.getCurrentPosition(
+              (position) => {
+                const { latitude, longitude } = position.coords;
+                const userPos = [latitude, longitude];
+
+                map.setView(userPos, 15);
+
+                // Opcional: Agregar como punto de inicio
+                const current = routingControl
+                  .getWaypoints()
+                  .filter((wp) => wp.latLng);
+                if (current.length === 0) {
+                  routingControl.setWaypoints([L.latLng(userPos)]);
+                  showToast("Ubicación establecida como inicio");
+                }
+
+                // Restaurar botón
+                dom.btnLocation.innerHTML = `
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg> Ir a mi ubicación`;
+              },
+              () => {
+                showToast("Error al obtener ubicación", true);
+                dom.btnLocation.innerHTML = `Ir a mi ubicación`; // Restaurar texto
+              }
+            );
+          });
+
+          // 3. Exportar Datos
+          dom.btnExport.addEventListener("click", () => {
+            const waypoints = routingControl
+              .getWaypoints()
+              .filter((wp) => wp.latLng)
+              .map((wp) => ({
+                lat: wp.latLng.lat,
+                lng: wp.latLng.lng,
+                name: wp.name || "Punto sin nombre",
+              }));
+
+            if (waypoints.length < 2) {
+              showToast("Crea una ruta primero para exportar", true);
+              return;
+            }
+
+            const dataStr =
+              "data:text/json;charset=utf-8," +
+              encodeURIComponent(JSON.stringify(waypoints, null, 2));
+            const downloadAnchorNode = document.createElement("a");
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "ruta_tijuana.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+
+            showToast("Ruta descargada (JSON)");
+          });
+        };
+
+        // Inicialización Pública
+        const init = () => {
+          initMap();
+          setupListeners();
+          console.log("TijRutas App Inicializada - Modo Senior");
+        };
+
+        return { init };
+      })();
+
+      // Arrancar la app cuando el DOM esté listo
+      document.addEventListener("DOMContentLoaded", App.init);
+    </script>
+  </body>
+</html>
